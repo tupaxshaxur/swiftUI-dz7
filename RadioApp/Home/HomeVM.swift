@@ -5,7 +5,9 @@
 //
 import Foundation
 import SwiftUI
+import Combine
 
+// MARK: - RadioFetcher
 public class RadioFetcher: ObservableObject {
     static let shared = RadioFetcher()
     
@@ -28,36 +30,28 @@ public class RadioFetcher: ObservableObject {
                 if let data = data {
                     let decodedLists = try JSONDecoder().decode([MusicM].self, from: data)
                     DispatchQueue.main.async {
-                        print("decodedLists = \(decodedLists)")
-                        print("\n\n\n\n\n\n")
-                        self.efirs = decodedLists.filter { !$0.name.isEmpty && $0.imageUrl.absoluteString != "https://i.postimg.cc/dVhrFLff/temp-Image-Ox-S6ie.avif" }
-                        print(self.efirs)
+                        self.efirs = decodedLists.filter {
+                            !$0.name.isEmpty &&
+                            $0.imageUrl.absoluteString != "https://i.postimg.cc/dVhrFLff/temp-Image-Ox-S6ie.avif"
+                        }
                         self.isLoading = false
                         _ = self.getFavourites()
                     }
                 } else {
-                    print("no data.")
-                    DispatchQueue.main.async {
-                        self.isLoading = false
-                    }
+                    DispatchQueue.main.async { self.isLoading = false }
                 }
             } catch {
-                print("error.")
-                DispatchQueue.main.async {
-                    self.isLoading = false
-                }
+                DispatchQueue.main.async { self.isLoading = false }
             }
         }.resume()
     }
     
-    // Сохранение массива названий избранных станций в UserDefaults
-    func saveFavourites(_ favEfirs: [MusicM]) { // UUID
+    func saveFavourites(_ favEfirs: [MusicM]) {
         let favStrArr = favEfirs.map({ $0.name })
         UserDefaults.standard.set(favStrArr, forKey: favouritesKey)
         UserDefaults.standard.synchronize()
     }
         
-    // Получение массива избранных названий станций из UserDefaults
     private func getFavourites() -> [MusicM] {
         let favStrArr = UserDefaults.standard.array(forKey: favouritesKey) as? [String] ?? []
         let efirsStrArr = self.efirs.map({ $0.name })
@@ -68,27 +62,43 @@ public class RadioFetcher: ObservableObject {
     }
     
     func favAdd(efir: MusicM) {
-        favEfirs.append(efir)
+        if !favEfirs.contains(where: { $0.name == efir.name }) {
+            favEfirs.append(efir)
+            saveFavourites(favEfirs)
+        }
     }
 
     func favDel(efir: MusicM) {
-        favEfirs.removeAll() { $0 == efir }
+        favEfirs.removeAll { $0.name == efir.name }
+        saveFavourites(favEfirs)
     }
 }
+
+// MARK: - HomeVM
+enum HomeTab { case radios, favorites }
 
 final class HomeVM: ObservableObject {
     @Published private(set) var headerStr = "Radios"
     @Published private(set) var playlists = [MusicM]()
     @Published private(set) var recentlyPlayed = [MusicM]()
-    
     @Published private(set) var selectedMusic: MusicM? = nil
-    var fetcher = RadioFetcher.shared
     @Published var displayPlayer = false
+    @Published var selectedTab: HomeTab = .radios
+
+    var fetcher = RadioFetcher.shared
+    private var cancellables = Set<AnyCancellable>()
     
     init() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             self.fetchPlaylist()
         }
+        
+        fetcher.$favEfirs
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
     }
     
     private func fetchPlaylist() {
@@ -98,5 +108,27 @@ final class HomeVM: ObservableObject {
     func selectMusic(music: MusicM) {
         selectedMusic = music
         displayPlayer = true
+
+        if let existingIndex = recentlyPlayed.firstIndex(where: { $0.id == music.id }) {
+            recentlyPlayed.remove(at: existingIndex)
+        }
+        recentlyPlayed.insert(music, at: 0)
+
+        if recentlyPlayed.count > 10 {
+            recentlyPlayed = Array(recentlyPlayed.prefix(10))
+        }
+    }
+    
+    var displayedList: [MusicM] {
+        selectedTab == .favorites ? fetcher.favEfirs : fetcher.efirs
+    }
+
+    func toggleFavorite(for music: MusicM) {
+        if fetcher.favEfirs.contains(where: { $0.name == music.name }) {
+            fetcher.favDel(efir: music)
+        } else {
+            fetcher.favAdd(efir: music)
+        }
+        objectWillChange.send()
     }
 }

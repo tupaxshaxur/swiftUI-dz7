@@ -11,6 +11,8 @@ struct PlayerV: View {
     @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
     @StateObject var viewModel: PlayerVM
     @StateObject var radioPlayer = RadioPlayer()
+    @ObservedObject var radioFetcher = RadioFetcher.shared
+    var playlists: [MusicM]
     
     var body: some View {
         ZStack {
@@ -24,6 +26,13 @@ struct PlayerV: View {
                             .cornerRadius(20).modifier(NeuShadow())
                     }
                     Spacer()
+                    Button(action: { toggleFavorite() }) {
+                        Image(systemName: radioFetcher.favEfirs.contains(where: { $0.name == viewModel.model.name }) ? "heart.fill" : "heart")
+                            .resizable().frame(width: 20, height: 20)
+                            .foregroundColor(.red)
+                            .padding(12).background(Color.primary_color)
+                            .cornerRadius(20).modifier(NeuShadow())
+                    }
                     Button(action: {  }) {
                         Image.options.resizable().frame(width: 16, height: 16)
                             .padding(12).background(Color.primary_color)
@@ -31,7 +40,7 @@ struct PlayerV: View {
                     }
                 }.padding(.horizontal, HORIZONTAL_SPACING).padding(.top, 12)
                 
-                 PlayerDiscV(coverImage: viewModel.model.imageUrl)
+                PlayerDiscV(coverImage: viewModel.model.imageUrl)
                 
                 Text(viewModel.model.name).foregroundColor(.text_primary)
                     .foregroundColor(.black)
@@ -45,16 +54,17 @@ struct PlayerV: View {
                         .bold()
                     Slider(value: $radioPlayer.player.volume, in: 0...1)
                         .accentColor(.main_white)
-                    Button(action: { viewModel.liked.toggle() }) {
-                        (viewModel.liked ? Image.heart_filled : Image.heart)
+                    Button(action: { toggleFavorite() }) {
+                        Image(systemName: radioFetcher.favEfirs.contains(where: { $0.name == viewModel.model.name }) ? "heart.fill" : "heart")
                             .resizable().frame(width: 20, height: 20)
+                            .foregroundColor(.red)
                     }
                 }.padding(.horizontal, 45)
                 
                 Spacer()
                 
                 HStack(alignment: .center) {
-                    Button(action: {  }) {
+                    Button(action: { playPrevious() }) {
                         Image.next.resizable().frame(width: 18, height: 18)
                             .rotationEffect(Angle(degrees: 180))
                             .padding(24).background(Color.primary_color)
@@ -68,25 +78,69 @@ struct PlayerV: View {
                             .cornerRadius(70).modifier(NeuShadow())
                     }
                     Spacer()
-                    Button(action: {  }) {
+                    Button(action: { playNext() }) {
                         Image.next.resizable().frame(width: 18, height: 18)
                             .padding(24).background(Color.primary_color)
                             .cornerRadius(40).modifier(NeuShadow())
                     }
                 }.padding(.horizontal, 32)
-            }.padding(.bottom, HORIZONTAL_SPACING).animation(.spring())
+            }
+            .padding(.bottom, HORIZONTAL_SPACING)
+            .animation(.spring())
+            .onAppear {
+                playPause(efir: viewModel.model)
+                if radioFetcher.favEfirs.contains(where: { $0.name == viewModel.model.name }) {
+                    viewModel.liked = true
+                } else {
+                    viewModel.liked = false
+                }
+            }
         }
     }
-    
+
     private func playPause(efir: MusicM) {
         viewModel.isPlaying.toggle()
         if efir != radioPlayer.efir {
-            radioPlayer.initPlayer(url: efir.streamUrl)
+            radioPlayer.initPlayer(url: efir.streamUrl.absoluteString)
             radioPlayer.play(efir)
         } else if !radioPlayer.isPlaying {
             radioPlayer.play(efir)
         } else {
             radioPlayer.stop()
+        }
+    }
+
+    private func playNext() {
+        guard let currentIndex = playlists.firstIndex(where: { $0.id == viewModel.model.id }) else { return }
+        let nextIndex = (currentIndex + 1) % playlists.count
+        let nextMusic = playlists[nextIndex]
+
+        radioPlayer.stop()
+        radioPlayer.initPlayer(url: nextMusic.streamUrl.absoluteString)
+        radioPlayer.play(nextMusic)
+
+        viewModel.model = nextMusic
+        viewModel.isPlaying = true
+    }
+
+    private func playPrevious() {
+        guard let currentIndex = playlists.firstIndex(where: { $0.id == viewModel.model.id }) else { return }
+        let prevIndex = (currentIndex - 1 + playlists.count) % playlists.count
+        let prevMusic = playlists[prevIndex]
+
+        radioPlayer.stop()
+        radioPlayer.initPlayer(url: prevMusic.streamUrl.absoluteString)
+        radioPlayer.play(prevMusic)
+
+        viewModel.model = prevMusic
+        viewModel.isPlaying = true
+    }
+    // MARK: - Favorites
+    private func toggleFavorite() {
+        if radioFetcher.favEfirs.contains(where: { $0.name == viewModel.model.name }) {
+            radioFetcher.favDel(efir: viewModel.model)
+        } else {
+            radioFetcher.favAdd(efir: viewModel.model)
         }
     }
 }

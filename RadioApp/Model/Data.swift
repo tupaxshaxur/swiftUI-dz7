@@ -11,6 +11,10 @@ enum Constants {
     }
     
     enum Data {
-        static let MADE_FOR_YOU = MusicM(name: "Music Radio", imageURL: URL(string: "https://cs.hse.ru/pubs/share/direct/1056632769.png")!, streamUrl: "")
+        static let MADE_FOR_YOU = MusicM(
+            name: "Music Radio",
+            imageURL: URL(string: "https://cs.hse.ru/pubs/share/direct/1056632769.png")!,
+            streamUrl: URL(string: "https://example.com/stream")!
+        )
     }
 }
